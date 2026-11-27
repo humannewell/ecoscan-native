@@ -1,0 +1,41 @@
+{
+  "expo": {
+    "name": "EcoScan Native",
+    "slug": "ecoscan-native",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "ecoscan",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "org.humannewell.ecoscan",
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "org.humannewell.ecoscan",
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "output": "static"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#0A0A0A"
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      }
+    }
+  }
+}
