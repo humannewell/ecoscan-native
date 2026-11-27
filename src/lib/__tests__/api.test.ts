@@ -74,8 +74,10 @@ import {
   follow,
   identify,
   isFollowing,
+  suggestedUsers,
   toggleLike,
   unfollow,
+  userPreview,
 } from '../api';
 import { enqueue, getQueued } from '../offlineQueue';
 import type { IdentifyResult } from '../types';
@@ -459,6 +461,132 @@ describe('follows', () => {
     await expect(toggleLike('act-1')).rejects.toMatchObject({ status: 401 });
     await expect(commitScan(fakeResult, 'file:///i.jpg')).rejects.toMatchObject({
       status: 401,
+    });
+  });
+});
+
+describe('feedForMe normalization (T7)', () => {
+  it('maps the flat rpc row (010) to the nested Activity.profile shape', async () => {
+    rpcMockImpl = vi.fn(async () => ({
+      data: [
+        {
+          id: 'a1',
+          user_id: 'user-2',
+          type: 'scan',
+          payload: { entry_id: 'e1', item: 'Can', material: 'metal', points: 8 },
+          created_at: '2026-11-27T00:00:00Z',
+          username: null,
+          avatar_url: null,
+          like_count: 3,
+          comment_count: 1,
+          liked_by_me: true,
+        },
+      ],
+      error: null,
+    })) as unknown as typeof rpcMockImpl;
+
+    const rows = await feedForMe(0);
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toEqual({
+      id: 'a1',
+      user_id: 'user-2',
+      type: 'scan',
+      payload: { entry_id: 'e1', item: 'Can', material: 'metal', points: 8 },
+      created_at: '2026-11-27T00:00:00Z',
+      profile: { username: 'recycler', avatar_url: null }, // null name -> 'recycler'
+      like_count: 3,
+      comment_count: 1,
+      liked_by_me: true,
+    });
+  });
+
+  it('coerces string-bigint counts and null liked_by_me safely', async () => {
+    rpcMockImpl = vi.fn(async () => ({
+      data: [
+        {
+          id: 'a2',
+          user_id: 'user-2',
+          type: 'streak',
+          payload: { streak_count: 3 },
+          created_at: '2026-11-27T00:00:00Z',
+          username: 'kai',
+          avatar_url: null,
+          like_count: '7',
+          comment_count: '2',
+          liked_by_me: null,
+        },
+      ],
+      error: null,
+    })) as unknown as typeof rpcMockImpl;
+
+    const rows = await feedForMe(0);
+
+    expect(rows[0].like_count).toBe(7);
+    expect(rows[0].comment_count).toBe(2);
+    expect(rows[0].liked_by_me).toBe(false);
+  });
+
+  it('surfaces rpc errors as ApiError 500', async () => {
+    rpcMockImpl = vi.fn(async () => ({
+      data: null,
+      error: { message: 'permission denied' },
+    })) as unknown as typeof rpcMockImpl;
+
+    await expect(feedForMe(0)).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 500,
+    });
+  });
+});
+
+describe('userPreview + suggestedUsers (T7, 011 rpcs)', () => {
+  const previewRow = {
+    id: 'user-2',
+    name: 'Kai',
+    points: 320,
+    current_streak: 4,
+    last_scan_date: '2026-11-26',
+  };
+
+  it('user_preview returns the first rpc row', async () => {
+    const rpc = vi.fn(async () => ({ data: [previewRow], error: null }));
+    rpcMockImpl = rpc as unknown as typeof rpcMockImpl;
+
+    const preview = await userPreview('user-2');
+
+    expect(rpc).toHaveBeenCalledWith('user_preview', { p_user_id: 'user-2' });
+    expect(preview).toEqual(previewRow);
+  });
+
+  it('user_preview returns null when the rpc yields no rows', async () => {
+    rpcMockImpl = vi.fn(async () => ({
+      data: [],
+      error: null,
+    })) as unknown as typeof rpcMockImpl;
+
+    await expect(userPreview('nobody')).resolves.toBeNull();
+  });
+
+  it('suggest_users passes the limit and returns rows', async () => {
+    const rpc = vi.fn(async () => ({ data: [previewRow], error: null }));
+    rpcMockImpl = rpc as unknown as typeof rpcMockImpl;
+
+    const rows = await suggestedUsers(10);
+
+    expect(rpc).toHaveBeenCalledWith('suggest_users', { p_limit: 10 });
+    expect(rows).toEqual([previewRow]);
+  });
+
+  it('maps rpc errors to ApiError 500', async () => {
+    rpcMockImpl = vi.fn(async () => ({
+      data: null,
+      error: { message: 'permission denied' },
+    })) as unknown as typeof rpcMockImpl;
+
+    await expect(suggestedUsers()).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 500,
     });
   });
 });

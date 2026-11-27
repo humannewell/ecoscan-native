@@ -10,6 +10,7 @@ import type {
   Category,
   Entry,
   IdentifyResult,
+  UserPreview,
 } from './types';
 
 // Typed error carrying the HTTP status (401 unauth, 400 bad request,
@@ -160,13 +161,68 @@ export async function flushOfflineQueue(): Promise<number> {
 // Feed (security definer RPC from 010_feed_rpc.sql)
 // ---------------------------------------------------------------------------
 
+// The feed_for_me RPC (010) returns username/avatar_url as flat columns;
+// normalize to the nested Activity.profile shape the UI consumes.
+interface FeedRow {
+  id: string;
+  user_id: string;
+  type: Activity['type'];
+  payload: Record<string, unknown>;
+  created_at: string;
+  username: string | null;
+  avatar_url: string | null;
+  like_count: number | string | null;
+  comment_count: number | string | null;
+  liked_by_me: boolean | null;
+}
+
+function toActivity(row: FeedRow): Activity {
+  return {
+    id: row.id,
+    user_id: row.user_id,
+    type: row.type,
+    payload: row.payload ?? {},
+    created_at: row.created_at,
+    profile: {
+      username: row.username ?? 'recycler',
+      avatar_url: row.avatar_url ?? null,
+    },
+    // bigint columns can arrive as strings depending on serialization.
+    like_count: Number(row.like_count ?? 0),
+    comment_count: Number(row.comment_count ?? 0),
+    liked_by_me: row.liked_by_me ?? false,
+  };
+}
+
 export async function feedForMe(page = 0): Promise<Activity[]> {
   const { data, error } = await supabase.rpc('feed_for_me', {
     p_limit: FEED_PAGE_SIZE,
     p_offset: page * FEED_PAGE_SIZE,
   });
   if (error) throw new ApiError(500, error.message);
-  return (data ?? []) as Activity[];
+  return ((data ?? []) as FeedRow[]).map(toActivity);
+}
+
+// ---------------------------------------------------------------------------
+// Profile preview + suggestions (security definer RPCs from 011; profiles
+// SELECT is owner-only under RLS so these go through RPCs like the feed)
+// ---------------------------------------------------------------------------
+
+export async function userPreview(userId: string): Promise<UserPreview | null> {
+  const { data, error } = await supabase.rpc('user_preview', {
+    p_user_id: userId,
+  });
+  if (error) throw new ApiError(500, error.message);
+  const row = (data ?? [])[0] as UserPreview | undefined;
+  return row ?? null;
+}
+
+export async function suggestedUsers(limit = 10): Promise<UserPreview[]> {
+  const { data, error } = await supabase.rpc('suggest_users', {
+    p_limit: limit,
+  });
+  if (error) throw new ApiError(500, error.message);
+  return (data ?? []) as UserPreview[];
 }
 
 // ---------------------------------------------------------------------------
