@@ -2,7 +2,6 @@
 // manual category picker fallback when identification fails (one automatic
 // retry first) and an offline queue indicator. Signed-out users are prompted
 // to sign in at capture time.
-import * as AppleAuthentication from 'expo-apple-authentication';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -24,7 +23,7 @@ import {
   identify,
   isNetworkError,
 } from '../../lib/api';
-import { signInWithApple, signUpEmail, useSession, verifyOtp } from '../../lib/auth';
+import { OAuthCanceledError, signInWithProvider, signUpEmail, useSession, verifyOtp } from '../../lib/auth';
 import { queuedCount } from '../../lib/offlineQueue';
 import type { Category, IdentifyResult } from '../../lib/types';
 import { CATALOG } from '../../../supabase/functions/_shared/catalog';
@@ -265,7 +264,7 @@ function ManualPickerSheet({
 }
 
 // ---------------------------------------------------------------------------
-// Sign-in sheet — email OTP + Sign in with Apple (shown at capture time).
+// Sign-in sheet — social OAuth + email OTP (shown at capture time).
 // ---------------------------------------------------------------------------
 
 function AuthSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
@@ -274,7 +273,6 @@ function AuthSheet({ visible, onClose }: { visible: boolean; onClose: () => void
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [appleAvailable, setAppleAvailable] = useState(false);
 
   useEffect(() => {
     if (!visible) return;
@@ -282,9 +280,6 @@ function AuthSheet({ visible, onClose }: { visible: boolean; onClose: () => void
     setCode('');
     setError(null);
     setBusy(false);
-    AppleAuthentication.isAvailableAsync()
-      .then(setAppleAvailable)
-      .catch(() => setAppleAvailable(false));
   }, [visible]);
 
   const sendCode = async () => {
@@ -313,14 +308,17 @@ function AuthSheet({ visible, onClose }: { visible: boolean; onClose: () => void
     }
   };
 
-  const apple = async () => {
+  const social = async (provider: 'google' | 'facebook') => {
     setError(null);
     setBusy(true);
     try {
-      await signInWithApple();
-      onClose();
-    } catch {
-      setError('Apple sign-in was cancelled or failed.');
+      await signInWithProvider(provider);
+      onClose(); // useSession picks the session up via onAuthStateChange
+    } catch (e) {
+      // User closing the browser is a normal flow, not an error worth surfacing.
+      if (!(e instanceof OAuthCanceledError)) {
+        setError(e instanceof Error ? e.message : 'Sign-in failed.');
+      }
     } finally {
       setBusy(false);
     }
@@ -341,18 +339,30 @@ function AuthSheet({ visible, onClose }: { visible: boolean; onClose: () => void
             your points and streak are yours.
           </Text>
 
-          {appleAvailable && (
-            <Pressable
-              style={({ pressed }) => [
-                styles.appleButton,
-                pressed && styles.pressed,
-              ]}
-              onPress={apple}
-              disabled={busy}
-            >
-              <Text style={styles.appleButtonText}> Sign in with Apple</Text>
-            </Pressable>
-          )}
+          <Pressable
+            style={({ pressed }) => [
+              styles.socialButton,
+              pressed && styles.pressed,
+            ]}
+            onPress={() => {
+              void social('google');
+            }}
+            disabled={busy}
+          >
+            <Text style={styles.socialButtonText}>Continue with Google</Text>
+          </Pressable>
+          <Pressable
+            style={({ pressed }) => [
+              styles.facebookButton,
+              pressed && styles.pressed,
+            ]}
+            onPress={() => {
+              void social('facebook');
+            }}
+            disabled={busy}
+          >
+            <Text style={styles.primaryButtonText}>Continue with Facebook</Text>
+          </Pressable>
 
           {stage === 'email' ? (
             <>
@@ -475,13 +485,21 @@ const styles = StyleSheet.create({
   sheetTitle: { fontSize: 20, fontWeight: '700', color: '#111' },
   sheetClose: { fontSize: 15, color: '#888' },
   sheetBody: { fontSize: 14, lineHeight: 20, color: '#666' },
-  appleButton: {
-    backgroundColor: '#000',
+  socialButton: {
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#ddd',
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: 'center',
   },
-  appleButtonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  socialButtonText: { color: '#111', fontSize: 16, fontWeight: '600' },
+  facebookButton: {
+    backgroundColor: '#1877f2',
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
   input: {
     borderWidth: 1,
     borderColor: '#ddd',

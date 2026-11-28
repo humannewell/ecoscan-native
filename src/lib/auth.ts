@@ -1,7 +1,9 @@
-// Auth: email OTP (deep-link scheme ecoscan://), Sign in with Apple, and the
-// useSession hook. Feed browsing works signed-out (anon read via RLS); the
-// Scan tab prompts auth at capture time.
-import * as AppleAuthentication from 'expo-apple-authentication';
+// Auth: email OTP, social OAuth (Google/Facebook via the Supabase hosted
+// auth page in an in-app browser), and the useSession hook. Feed browsing
+// works signed-out (anon read via RLS); the Scan tab prompts auth at capture
+// time.
+import { makeRedirectUri } from 'expo-auth-session';
+import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 
 import { supabase } from './supabase';
@@ -28,42 +30,95 @@ export async function verifyOtp(email: string, token: string): Promise<void> {
   if (error) throw error;
 }
 
-// native Apple ID flow -> Supabase signInWithIdToken. Throws when the user
-// cancels (AppleAuthenticationError code 'ERR_REQUEST_CANCELED').
-export async function signInWithApple(): Promise<void> {
-  const nonce = await randomNonce();
-
-  const credential = await AppleAuthentication.signInAsync({
-    requestedScopes: [
-      AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
-      AppleAuthentication.AppleAuthenticationScope.EMAIL,
-    ],
-    nonce,
-  });
-  if (!credential.identityToken) {
-    throw new Error('Apple sign-in returned no identity token');
+// User closed the in-app browser without completing the flow. Callers treat
+// this as a normal outcome, not an error to surface.
+export class OAuthCanceledError extends Error {
+  code = 'ERR_OAUTH_CANCELED';
+  constructor() {
+    super('Sign-in was canceled');
+    this.name = 'OAuthCanceledError';
   }
+}
 
-  const { error } = await supabase.auth.signInWithIdToken({
-    provider: 'apple',
-    token: credential.identityToken,
-    nonce,
+// The provider redirect came back but turning it into a session failed.
+export class OAuthExchangeError extends Error {
+  code = 'ERR_OAUTH_EXCHANGE';
+  constructor(message: string) {
+    super(message);
+    this.name = 'OAuthExchangeError';
+  }
+}
+
+// Social OAuth (google/facebook) via the Supabase hosted auth page. Shape:
+// signInWithOAuth with skipBrowserRedirect returns the auth URL, we open it
+// in an in-app browser with makeRedirectUri() as the return URL (exp://...
+// in Expo Go, ecoscan:// in dev client/build), then exchange the ?code= (or
+// implicit tokens) from the return URL for a session.
+export async function signInWithProvider(
+  provider: 'google' | 'facebook'
+): Promise<Session> {
+  const redirectTo = makeRedirectUri();
+
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider,
+    options: { redirectTo, skipBrowserRedirect: true },
   });
   if (error) throw error;
+  if (!data.url) {
+    throw new OAuthExchangeError(`${provider} sign-in could not be started`);
+  }
+
+  const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+  if (result.type !== 'success') {
+    throw new OAuthCanceledError();
+  }
+
+  const params = authParams(result.url);
+  const code = params.get('code');
+  const accessToken = params.get('access_token');
+  const refreshToken = params.get('refresh_token');
+
+  if (code) {
+    const { data: sessionData, error: exchangeError } =
+      await supabase.auth.exchangeCodeForSession(code);
+    if (exchangeError) throw new OAuthExchangeError(exchangeError.message);
+    if (!sessionData?.session) {
+      throw new OAuthExchangeError(`${provider} sign-in returned no session`);
+    }
+    return sessionData.session;
+  }
+
+  if (accessToken && refreshToken) {
+    const { data: sessionData, error: sessionError } =
+      await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
+    if (sessionError) throw new OAuthExchangeError(sessionError.message);
+    if (!sessionData.session) {
+      throw new OAuthExchangeError(`${provider} sign-in returned no session`);
+    }
+    return sessionData.session;
+  }
+
+  throw new OAuthExchangeError(`${provider} sign-in returned no code or tokens`);
+}
+
+// Query params of a return URL. Same job as expo-auth-session's
+// QueryParams.getQueryParams, which SDK 58 does not export from the package
+// root (react-native-url-polyfill, loaded with supabase.ts, backs URL).
+// PKCE puts ?code= in the query; the implicit flow puts tokens in the
+// fragment, so both are merged (query entries win).
+function authParams(url: string): URLSearchParams {
+  const parsed = new URL(url);
+  const merged = new URLSearchParams(parsed.search);
+  const hash = parsed.hash.startsWith('#') ? parsed.hash.slice(1) : parsed.hash;
+  for (const [key, value] of new URLSearchParams(hash)) {
+    merged.append(key, value);
+  }
+  return merged;
 }
 
 export async function signOut(): Promise<void> {
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
-}
-
-// Raw nonce for the Apple request; Supabase hashes it server-side to match
-// the token's nonce claim.
-async function randomNonce(): Promise<string> {
-  const bytes = new Uint8Array(16);
-  const { getRandomValues } = await import('expo-crypto');
-  getRandomValues(bytes);
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 export function useSession(): {

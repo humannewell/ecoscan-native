@@ -2,18 +2,16 @@ import { useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
-import * as AppleAuthentication from 'expo-apple-authentication';
 
-import { signInWithApple, signUpEmail, verifyOtp } from '../lib/auth';
+import { OAuthCanceledError, signInWithProvider, signUpEmail, verifyOtp } from '../lib/auth';
 
-// Email-OTP sign-in sheet (plus Sign in with Apple on iOS). Send code ->
+// Sign-in sheet: social OAuth (Google/Facebook) plus email OTP. Send code ->
 // paste 6-digit code -> verified. The parent closes the sheet on
 // onSignedIn; useSession() updates everywhere via onAuthStateChange.
 export default function SignInSheet({
@@ -57,20 +55,16 @@ export default function SignInSheet({
     }
   };
 
-  const apple = async () => {
+  const social = async (provider: 'google' | 'facebook') => {
     setError(null);
     setBusy(true);
     try {
-      await signInWithApple();
+      await signInWithProvider(provider);
       onSignedIn();
     } catch (e) {
-      // User cancel is a normal flow, not an error worth surfacing.
-      const code =
-        typeof e === 'object' && e !== null && 'code' in e
-          ? String((e as { code: unknown }).code)
-          : '';
-      if (code !== 'ERR_REQUEST_CANCELED') {
-        setError(e instanceof Error ? e.message : 'Apple sign-in failed');
+      // User closing the browser is a normal flow, not an error worth surfacing.
+      if (!(e instanceof OAuthCanceledError)) {
+        setError(e instanceof Error ? e.message : 'Sign-in failed');
       }
     } finally {
       setBusy(false);
@@ -122,16 +116,27 @@ export default function SignInSheet({
             </Pressable>
           )}
 
-          {Platform.OS === 'ios' && !codeSent && (
-            <AppleAuthentication.AppleAuthenticationButton
-              style={styles.appleButton}
-              cornerRadius={8}
-              buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
-              buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
-              onPress={() => {
-                void apple();
-              }}
-            />
+          {!codeSent && (
+            <>
+              <Pressable
+                style={styles.socialButton}
+                disabled={busy}
+                onPress={() => {
+                  void social('google');
+                }}
+              >
+                <Text style={styles.socialText}>Continue with Google</Text>
+              </Pressable>
+              <Pressable
+                style={styles.facebookButton}
+                disabled={busy}
+                onPress={() => {
+                  void social('facebook');
+                }}
+              >
+                <Text style={styles.socialTextLight}>Continue with Facebook</Text>
+              </Pressable>
+            </>
           )}
 
           <Pressable onPress={onClose} style={styles.cancel}>
@@ -182,9 +187,28 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
   },
-  appleButton: {
-    width: '100%',
-    height: 44,
+  socialButton: {
+    borderWidth: 1,
+    borderColor: '#d4d4d8',
+    borderRadius: 8,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  socialText: {
+    color: '#18181b',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  facebookButton: {
+    backgroundColor: '#1877f2',
+    borderRadius: 8,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  socialTextLight: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '600',
   },
   spinner: {
     marginVertical: 12,
