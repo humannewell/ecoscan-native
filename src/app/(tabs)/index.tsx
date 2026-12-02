@@ -9,6 +9,7 @@ import {
   StyleSheet,
   Text,
   View,
+  Platform,
 } from 'react-native';
 import { Head } from 'expo-router/head';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -298,7 +299,7 @@ export default function FeedScreen() {
             </View>
           }
           renderItem={({ item }) => (
-            <View style={styles.suggestionRow}>
+            <View style={[styles.suggestionRow, Platform.OS === 'web' && styles.suggestionRowWeb]}>
               <Pressable
                 style={styles.suggestionMeta}
                 onPress={() => void openPreview(item.id)}
@@ -440,6 +441,10 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 12,
     marginBottom: 8,
+  },
+  suggestionRowWeb: {
+    borderRadius: 16,
+    boxShadow: '0 1px 2px rgba(11,18,13,.06), 0 8px 24px rgba(11,18,13,.08)',
   },
   suggestionMeta: {
     flexDirection: 'row',

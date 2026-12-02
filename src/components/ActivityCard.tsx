@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Activity, Category } from '../lib/types';
 
@@ -108,7 +108,7 @@ export default function ActivityCard({
   const initial = (activity.profile.username || '?').charAt(0).toUpperCase();
 
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, Platform.OS === 'web' && styles.cardWeb]}>
       <View style={styles.headerRow}>
         <Pressable
           style={styles.userRow}
@@ -158,6 +158,10 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 16,
     gap: 12,
+  },
+  cardWeb: {
+    borderRadius: 16,
+    boxShadow: '0 1px 2px rgba(11,18,13,.06), 0 8px 24px rgba(11,18,13,.08)',
   },
   headerRow: {
     flexDirection: 'row',
