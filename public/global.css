@@ -1,0 +1,16 @@
+:root {
+  --eco-green: #22C55E;
+  --eco-green-deep: #15803D;
+  --eco-ink: #0B120D;
+  --eco-surface: #FFFFFF;
+  --eco-page: #F3F7F4;
+}
+/* fine dot-grid texture, applied to page background in W2 — defined now */
+body { margin: 0; }
+.eco-dotgrid {
+  background-color: var(--eco-page);
+  background-image: radial-gradient(rgba(11, 18, 13, 0.05) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+/* visible focus rings for keyboard users on web */
+:focus-visible { outline: 2px solid var(--eco-green); outline-offset: 2px; }

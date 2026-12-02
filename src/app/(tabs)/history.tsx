@@ -8,6 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { Head } from 'expo-router/head';
 
 import SignInSheet from '../../components/SignInSheet';
 import { useSession } from '../../lib/auth';
@@ -139,6 +140,13 @@ export default function HistoryScreen() {
   if (loading || (session && fetching && entries === null)) {
     return (
       <View style={styles.center}>
+        <Head>
+          <title>History · EcoScan</title>
+          <meta
+            name="description"
+            content="Everything you've scanned and sorted."
+          />
+        </Head>
         <ActivityIndicator />
       </View>
     );
@@ -147,6 +155,13 @@ export default function HistoryScreen() {
   if (!session) {
     return (
       <View style={styles.center}>
+        <Head>
+          <title>History · EcoScan</title>
+          <meta
+            name="description"
+            content="Everything you've scanned and sorted."
+          />
+        </Head>
         <Text style={styles.signedOutTitle}>Your scan history lives here</Text>
         <Text style={styles.signedOutBody}>
           Sign in to see everything you've recycled.
@@ -165,6 +180,13 @@ export default function HistoryScreen() {
 
   return (
     <View style={styles.container}>
+      <Head>
+        <title>History · EcoScan</title>
+        <meta
+          name="description"
+          content="Everything you've scanned and sorted."
+        />
+      </Head>
       <View style={styles.filters}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           {CATEGORIES.map((c) => (

@@ -8,6 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Head } from 'expo-router/head';
 
 import BadgeGrid, { UserBadge } from '../../components/BadgeGrid';
 import SignInSheet from '../../components/SignInSheet';
@@ -113,6 +114,10 @@ export default function ProfileScreen() {
   if (loading || (session && (fetching || (data === null && !error)))) {
     return (
       <View style={styles.center}>
+        <Head>
+          <title>Profile · EcoScan</title>
+          <meta name="description" content="Your points, streak and badges." />
+        </Head>
         <ActivityIndicator />
       </View>
     );
@@ -121,6 +126,10 @@ export default function ProfileScreen() {
   if (!session) {
     return (
       <View style={styles.center}>
+        <Head>
+          <title>Profile · EcoScan</title>
+          <meta name="description" content="Your points, streak and badges." />
+        </Head>
         <Text style={styles.signedOutTitle}>You're browsing signed out</Text>
         <Text style={styles.signedOutBody}>
           Sign in to track your scans, points, streak and badges.
@@ -139,6 +148,10 @@ export default function ProfileScreen() {
 
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+      <Head>
+        <title>Profile · EcoScan</title>
+        <meta name="description" content="Your points, streak and badges." />
+      </Head>
       <View style={styles.header}>
         <View style={styles.avatar}>
           <Text style={styles.avatarInitial}>

@@ -10,6 +10,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { Head } from 'expo-router/head';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import ActivityCard, { timeAgo } from '../../components/ActivityCard';
@@ -225,6 +226,13 @@ export default function FeedScreen() {
   if (status === 'error') {
     return (
       <SafeAreaView style={styles.center}>
+        <Head>
+          <title>Feed · EcoScan</title>
+          <meta
+            name="description"
+            content="Live recycling activity from people you follow."
+          />
+        </Head>
         <Text style={styles.errorTitle}>Could not load your feed</Text>
         <Pressable
           style={styles.retryButton}
@@ -248,6 +256,13 @@ export default function FeedScreen() {
   if (status === 'loading' || sessionLoading) {
     return (
       <SafeAreaView style={styles.center}>
+        <Head>
+          <title>Feed · EcoScan</title>
+          <meta
+            name="description"
+            content="Live recycling activity from people you follow."
+          />
+        </Head>
         <ActivityIndicator />
       </SafeAreaView>
     );
@@ -257,6 +272,13 @@ export default function FeedScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
+      <Head>
+        <title>Feed · EcoScan</title>
+        <meta
+          name="description"
+          content="Live recycling activity from people you follow."
+        />
+      </Head>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Feed</Text>
       </View>
