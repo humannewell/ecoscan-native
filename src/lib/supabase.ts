@@ -18,10 +18,21 @@ if (!supabaseUrl || !supabaseAnonKey) {
 // Exported for the api layer (the client exposes supabaseUrl as protected).
 export const SUPABASE_URL: string = supabaseUrl;
 
+// Static web export renders routes under node, where AsyncStorage's web
+// build throws (bare window.localStorage). Serve auth an in-memory stub
+// server-side; the browser client keeps the real AsyncStorage.
+const isServer = typeof window === 'undefined';
+
+const memoryStorage = {
+  getItem: async (_key: string) => null as string | null,
+  setItem: async (_key: string, _value: string) => {},
+  removeItem: async (_key: string) => {},
+};
+
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
-    storage: AsyncStorage,
-    autoRefreshToken: true,
+    storage: isServer ? memoryStorage : AsyncStorage,
+    autoRefreshToken: !isServer,
     persistSession: true,
     // The app uses a native deep-link scheme, not web URLs.
     detectSessionInUrl: false,
