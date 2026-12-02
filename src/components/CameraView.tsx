@@ -4,6 +4,7 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { useRef, useState } from 'react';
+import { Platform } from 'react-native';
 import {
   ActivityIndicator,
   Linking,
@@ -12,6 +13,8 @@ import {
   Text,
   View,
 } from 'react-native';
+
+import { canUseWebCamera, fileToBase64Jpeg } from '../lib/webCapture';
 
 // Upper bound on the longest image edge sent to the identify edge function —
 // classifiers do not need more and the upload payload stays small.
@@ -34,6 +37,12 @@ export default function CameraCapture({
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
   const [capturing, setCapturing] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  // Mobile-web blank-preview workaround: remount the camera via key.
+  const [reloadKey, setReloadKey] = useState(0);
+  // No getUserMedia (insecure context / unsupported browser) -> photo picker.
+  const useWebPicker =
+    Platform.OS === 'web' && !canUseWebCamera(navigator as Navigator);
 
   const handleShutter = async () => {
     if (locked) {
@@ -55,6 +64,53 @@ export default function CameraCapture({
       setCapturing(false);
     }
   };
+
+  const handlePickerPress = () => {
+    if (locked) {
+      onLockedPress?.();
+      return;
+    }
+    fileInputRef.current?.click();
+  };
+
+  // Web without camera support -> photo picker producing the same payload
+  // the camera path hands to the identify flow.
+  if (useWebPicker) {
+    return (
+      <View style={[styles.container, styles.center]}>
+        <input
+          ref={fileInputRef as React.RefObject<HTMLInputElement>}
+          type="file"
+          accept="image/*"
+          style={{ display: 'none' }}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            setCapturing(true);
+            fileToBase64Jpeg(file)
+              .then((r) => onCaptured(r.base64, r.uri))
+              .finally(() => setCapturing(false));
+          }}
+        />
+        {capturing ? (
+          <ActivityIndicator />
+        ) : (
+          <Pressable
+            onPress={handlePickerPress}
+            style={({ pressed }) => [
+              styles.primaryButton,
+              pressed && styles.shutterPressed,
+              locked && styles.primaryButtonAlone,
+            ]}
+          >
+            <Text style={styles.primaryButtonText}>
+              {locked ? 'Sign in to scan' : 'Choose a photo'}
+            </Text>
+          </Pressable>
+        )}
+      </View>
+    );
+  }
 
   // Permission still loading (null) or already granted -> camera UI.
   if (permission === null) {
@@ -94,7 +150,13 @@ export default function CameraCapture({
 
   return (
     <View style={styles.container}>
+      {Platform.OS === 'web' && (
+        <Pressable onPress={() => setReloadKey((k) => k + 1)}>
+          <Text style={styles.retryText}>Camera not loading? Retry</Text>
+        </Pressable>
+      )}
       <CameraView
+        key={reloadKey}
         ref={cameraRef}
         style={styles.camera}
         facing="back"
@@ -155,6 +217,14 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#000' },
   center: { alignItems: 'center', justifyContent: 'center', padding: 24 },
   camera: { flex: 1 },
+  // Mobile-web blank-preview mitigation (expo#35279) — remount hint above the
+  // shutter.
+  retryText: {
+    color: '#A0A0A0',
+    fontSize: 13,
+    textAlign: 'center',
+    paddingVertical: 8,
+  },
   permissionBox: { backgroundColor: '#F5F5F4', gap: 16 },
   permissionTitle: { fontSize: 20, fontWeight: '600', color: '#111' },
   permissionBody: {
