@@ -2,7 +2,9 @@
 // POST /functions/v1/identify   (Authorization: Bearer <user JWT>)
 // body: { imageBase64: string }
 //   -> 200 { item, category, bin, tip, points, provider }
-//   -> 401 unauth | 400 no image | 502 both providers failed
+//   -> 401 unauth | 400 no image | 429 rate_limited | 502 both providers
+//      failed (max RATE_LIMIT_PER_WINDOW scans per RATE_WINDOW_SECONDS;
+//      count-query errors fail open)
 //
 // No DB writes here: the client inserts `recycling_entries` itself and the
 // feed trigger (migration 009) writes the activity row.
@@ -10,6 +12,10 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { CATALOG, lookup, nyckelEntry } from "../_shared/catalog.ts";
 import { pointsFor, type Category } from "../_shared/points.ts";
+import {
+  isRateLimited,
+  RATE_WINDOW_SECONDS,
+} from "../_shared/rate_limit.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -45,7 +51,14 @@ Deno.serve(async (req: Request) => {
     return json({ error: "unauthorized" }, 401);
   }
 
-  // 2. Body: require an image.
+  // 2. Throttle: per-user scan rate limit over a sliding window. A count
+  //    failure fails open — availability beats throttling.
+  const limited = await checkRateLimit(userData.user.id);
+  if (limited) {
+    return json({ error: "rate_limited" }, 429);
+  }
+
+  // 3. Body: require an image.
   let imageBase64: string | undefined;
   try {
     const body = await req.json();
@@ -58,7 +71,7 @@ Deno.serve(async (req: Request) => {
   }
   const base64 = stripDataUrl(imageBase64);
 
-  // 3. Classify: HF first, Nyckel as fallback.
+  // 4. Classify: HF first, Nyckel as fallback.
   let identified: ProviderResult;
   try {
     identified = await identifyWithHuggingFace(base64);
@@ -71,7 +84,7 @@ Deno.serve(async (req: Request) => {
     }
   }
 
-  // 4. Compute points server-side so provider keys and the scoring
+  // 5. Compute points server-side so provider keys and the scoring
   //    formula never reach the client.
   const guidance = CATALOG[identified.category];
   const points = pointsFor(identified.category, identified.confidence);
@@ -88,6 +101,28 @@ Deno.serve(async (req: Request) => {
     200,
   );
 });
+
+async function checkRateLimit(userId: string): Promise<boolean> {
+  const cutoffIso = new Date(
+    Date.now() - RATE_WINDOW_SECONDS * 1000,
+  ).toISOString();
+  const service = createClient(
+    Deno.env.get("SUPABASE_URL") ?? "",
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
+    { auth: { persistSession: false } },
+  );
+  const { count, error } = await service
+    .from("activities")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("type", "scan")
+    .gte("created_at", cutoffIso);
+  if (error) {
+    console.error("rate-limit count failed (fail open):", error);
+    return false;
+  }
+  return isRateLimited(count ?? 0);
+}
 
 async function identifyWithHuggingFace(base64: string): Promise<ProviderResult> {
   const token = Deno.env.get("HF_API_TOKEN");
