@@ -39,3 +39,6 @@ yarn-error.*
 # supabase migrations/functions — global gitignore has *.sql, re-include ours
 !supabase/**/*.sql
 !supabase/**/*.ts
+
+# supabase CLI local state
+supabase/.temp/
