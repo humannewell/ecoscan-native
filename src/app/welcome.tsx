@@ -33,15 +33,13 @@ export default function Welcome() {
 
       {/* Display heading + CTA */}
       <div className="eco-center">
-        <span className="eco-display eco-display-l1 eco-rise eco-rise-1">
-          Scan.
-        </span>
-        <span className="eco-display eco-display-l2 eco-rise eco-rise-2">
-          Recycle.
-        </span>
-        <span className="eco-display eco-display-l3 eco-rise eco-rise-3">
-          Watch your impact add up.
-        </span>
+        <h1 className="eco-display">
+          <span className="eco-display-l1 eco-rise eco-rise-1">Scan.</span>
+          <span className="eco-display-l2 eco-rise eco-rise-2">Recycle.</span>
+          <span className="eco-display-l3 eco-rise eco-rise-3">
+            Watch your impact add up.
+          </span>
+        </h1>
         <button
           type="button"
           className="eco-cta eco-rise eco-rise-cta"

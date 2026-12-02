@@ -93,13 +93,14 @@ body { margin: 0; }
 }
 .eco-display {
   display: block;
+  margin: 0;
   font-family: 'Bricolage Grotesque', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   font-weight: 700;
   color: #FFFFFF;
   letter-spacing: -0.5px;
 }
-.eco-display-l1, .eco-display-l2 { font-size: 44px; line-height: 50px; }
-.eco-display-l3 { font-size: 28px; line-height: 36px; color: #A0A0A0; letter-spacing: -0.2px; margin-top: 12px; }
+.eco-display-l1, .eco-display-l2 { display: block; font-size: 44px; line-height: 50px; }
+.eco-display-l3 { display: block; font-size: 28px; line-height: 36px; color: #A0A0A0; letter-spacing: -0.2px; margin-top: 12px; }
 @keyframes eco-rise {
   from { opacity: 0; transform: translateY(14px); }
   to { opacity: 1; transform: translateY(0); }
@@ -107,6 +108,9 @@ body { margin: 0; }
 .eco-rise {
   opacity: 0;
   animation: eco-rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .eco-rise { animation: none; opacity: 1; }
 }
 .eco-rise-wm { animation-delay: 0ms; }
 .eco-rise-1 { animation-delay: 80ms; }
@@ -148,5 +152,5 @@ body { margin: 0; }
   font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   font-size: 12px;
   line-height: 16px;
-  color: #6B7A6F;
+  color: #8A998D;
 }
