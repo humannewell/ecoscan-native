@@ -27,7 +27,7 @@ interface ProviderResult {
   item: string;
   category: Category;
   confidence: number;
-  provider: "nyckel";
+  provider: "nyckel" | "cf-workers-ai";
 }
 
 Deno.serve(async (req: Request) => {
@@ -71,15 +71,23 @@ Deno.serve(async (req: Request) => {
   }
   const base64 = stripDataUrl(imageBase64);
 
-  // 4. Classify via Nyckel's free recycling-identifier prefab. (The HF
-  //    path died with api-inference.huggingface.co — domain retired and
-  //    trash models unsupported on the 2026 router.)
+  // 4. Classify: Nyckel's free recycling-identifier prefab first (purpose-
+  //    built labels, ~500 invokes/month); on failure fall back to CF
+  //    Workers AI llama-3.2-vision (10k neurons/day on our account, prompt-
+  //    constrained to the eight categories). (The HF path died with
+  //    api-inference.huggingface.co — domain retired and trash models
+  //    unsupported on the 2026 router.)
   let identified: ProviderResult;
   try {
     identified = await identifyWithNyckel(base64);
-  } catch (err) {
-    console.error("nyckel identify failed:", err);
-    return json({ error: "providers_unavailable" }, 502);
+  } catch (nyckelErr) {
+    console.error("nyckel identify failed, falling back to workers-ai:", nyckelErr);
+    try {
+      identified = await identifyWithWorkersAI(base64);
+    } catch (aiErr) {
+      console.error("workers-ai fallback failed:", aiErr);
+      return json({ error: "providers_unavailable" }, 502);
+    }
   }
 
   // 5. Compute points server-side so provider keys and the scoring
@@ -185,6 +193,54 @@ async function identifyWithNyckel(base64: string): Promise<ProviderResult> {
     category: nyckelCategory(label),
     confidence,
     provider: "nyckel",
+  };
+}
+
+// CF Workers AI fallback: llama-3.2-11b-vision prompt-classify, JSON output
+// constrained to the eight catalog categories. Confidence is pinned (LLMs
+// give no calibrated score); 10k neurons/day free on our account.
+const CF_AI_MODEL = "@cf/meta/llama-3.2-11b-vision-instruct";
+const CF_AI_CONFIDENCE = 0.8;
+
+const AI_CATEGORY_PROMPT = `Look at the item in this photo. Classify it into exactly one recycling category and name the item. Answer ONLY with JSON: {"item": "<name>", "category": "<plastic|paper|glass|metal|organic|ewaste|hazardous|other>"}. If the image shows no object, use {"item": "Unknown", "category": "other"}.`;
+
+async function identifyWithWorkersAI(base64: string): Promise<ProviderResult> {
+  const token = Deno.env.get("CF_AI_API_TOKEN");
+  const accountId = Deno.env.get("CF_AI_ACCOUNT_ID");
+  if (!token || !accountId) {
+    throw new Error("CF_AI_API_TOKEN / CF_AI_ACCOUNT_ID not configured");
+  }
+  const response = await fetch(
+    `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${CF_AI_MODEL}`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        messages: [{
+          role: "user",
+          content: [
+            { type: "image_url", image_url: { url: `data:image/jpeg;base64,${base64}` } },
+            { type: "text", text: AI_CATEGORY_PROMPT },
+          ],
+        }],
+        max_tokens: 100,
+      }),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(`Workers AI error: ${response.status}`);
+  }
+  const data = await response.json();
+  const text = String(data?.result?.response ?? "");
+  const parsed = parseAIResponse(text);
+  return {
+    item: parsed.item,
+    category: parsed.category,
+    confidence: CF_AI_CONFIDENCE,
+    provider: "cf-workers-ai",
   };
 }
 
