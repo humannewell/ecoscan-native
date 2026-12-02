@@ -5,16 +5,30 @@
 import { makeRedirectUri } from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
+import { Platform } from 'react-native';
 
 import { supabase } from './supabase';
 import type { Session, User } from '@supabase/supabase-js';
+
+// Where auth providers return to. Native: the app deep link. Web: the site
+// origin (Supabase redirect-allowlist must include every deployed origin).
+export function getAuthRedirectTo(
+  platform: string,
+  origin?: string
+): string {
+  if (platform === 'web') return origin ?? 'http://localhost:8081';
+  return 'ecoscan://auth';
+}
 
 // Send the OTP email. User then pastes the 6-digit code into verifyOtp.
 export async function signUpEmail(email: string): Promise<void> {
   const { error } = await supabase.auth.signInWithOtp({
     email,
     options: {
-      emailRedirectTo: 'ecoscan://auth',
+      emailRedirectTo: getAuthRedirectTo(
+        Platform.OS,
+        Platform.OS === 'web' ? window.location.origin : undefined
+      ),
       shouldCreateUser: true,
     },
   });
@@ -57,6 +71,23 @@ export class OAuthExchangeError extends Error {
 export async function signInWithProvider(
   provider: 'google' | 'facebook'
 ): Promise<Session> {
+  if (Platform.OS === 'web') {
+    // Web: plain browser redirect to the Supabase hosted page; supabase-js
+    // picks the session up on return from window.location. This call does
+    // not resolve on web — the page navigates away.
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider,
+      options: {
+        redirectTo: getAuthRedirectTo(
+          'web',
+          typeof window !== 'undefined' ? window.location.origin : undefined
+        ),
+      },
+    });
+    if (error) throw new OAuthExchangeError(error.message);
+    return null as unknown as Session; // unreachable on web
+  }
+
   const redirectTo = makeRedirectUri();
 
   const { data, error } = await supabase.auth.signInWithOAuth({
