@@ -2,15 +2,15 @@
 // POST /functions/v1/identify   (Authorization: Bearer <user JWT>)
 // body: { imageBase64: string }
 //   -> 200 { item, category, bin, tip, points, provider }
-//   -> 401 unauth | 400 no image | 429 rate_limited | 502 both providers
-//      failed (max RATE_LIMIT_PER_WINDOW scans per RATE_WINDOW_SECONDS;
-//      count-query errors fail open)
+//   -> 401 unauth | 400 no image | 429 rate_limited | 502 nyckel
+//      unavailable (max RATE_LIMIT_PER_WINDOW scans per
+//      RATE_WINDOW_SECONDS; count-query errors fail open)
 //
 // No DB writes here: the client inserts `recycling_entries` itself and the
 // feed trigger (migration 009) writes the activity row.
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { CATALOG, lookup, nyckelEntry } from "../_shared/catalog.ts";
+import { CATALOG, nyckelCategory, nyckelItem } from "../_shared/catalog.ts";
 import { pointsFor, type Category } from "../_shared/points.ts";
 import {
   isRateLimited,
@@ -27,7 +27,7 @@ interface ProviderResult {
   item: string;
   category: Category;
   confidence: number;
-  provider: "huggingface" | "nyckel";
+  provider: "nyckel";
 }
 
 Deno.serve(async (req: Request) => {
@@ -71,17 +71,15 @@ Deno.serve(async (req: Request) => {
   }
   const base64 = stripDataUrl(imageBase64);
 
-  // 4. Classify: HF first, Nyckel as fallback.
+  // 4. Classify via Nyckel's free recycling-identifier prefab. (The HF
+  //    path died with api-inference.huggingface.co — domain retired and
+  //    trash models unsupported on the 2026 router.)
   let identified: ProviderResult;
   try {
-    identified = await identifyWithHuggingFace(base64);
-  } catch {
-    try {
-      identified = await identifyWithNyckel(base64);
-    } catch (nyckelError) {
-      console.error("both providers failed:", nyckelError);
-      return json({ error: "providers_unavailable" }, 502);
-    }
+    identified = await identifyWithNyckel(base64);
+  } catch (err) {
+    console.error("nyckel identify failed:", err);
+    return json({ error: "providers_unavailable" }, 502);
   }
 
   // 5. Compute points server-side so provider keys and the scoring
@@ -124,52 +122,52 @@ async function checkRateLimit(userId: string): Promise<boolean> {
   return isRateLimited(count ?? 0);
 }
 
-async function identifyWithHuggingFace(base64: string): Promise<ProviderResult> {
-  const token = Deno.env.get("HF_API_TOKEN");
-  if (!token) throw new Error("HF_API_TOKEN not configured");
+// Nyckel OAuth client-credentials -> short-lived access token (3600s).
+// Credentials come from the function's secrets: NYCKEL_CLIENT_ID /
+// NYCKEL_CLIENT_SECRET (created in the Nyckel dashboard).
+let nyckelToken: { value: string; expiresAt: number } | null = null;
 
+async function getNyckelToken(): Promise<string> {
+  if (nyckelToken && Date.now() < nyckelToken.expiresAt - 60_000) {
+    return nyckelToken.value;
+  }
+  const clientId = Deno.env.get("NYCKEL_CLIENT_ID");
+  const clientSecret = Deno.env.get("NYCKEL_CLIENT_SECRET");
+  if (!clientId || !clientSecret) {
+    throw new Error("NYCKEL_CLIENT_ID / NYCKEL_CLIENT_SECRET not configured");
+  }
+  const body = new URLSearchParams({
+    grant_type: "client_credentials",
+    client_id: clientId,
+    client_secret: clientSecret,
+  });
+  const res = await fetch("https://www.nyckel.com/connect/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: body.toString(),
+  });
+  if (!res.ok) {
+    throw new Error(`Nyckel token error: ${res.status}`);
+  }
+  const data = await res.json();
+  nyckelToken = {
+    value: String(data.access_token),
+    expiresAt: Date.now() + Number(data.expires_in ?? 3600) * 1000,
+  };
+  return nyckelToken.value;
+}
+
+async function identifyWithNyckel(base64: string): Promise<ProviderResult> {
+  const token = await getNyckelToken();
   const response = await fetch(
-    "https://api-inference.huggingface.co/models/akmalia31/trash-classification-cnn-mobilnetv2",
+    "https://www.nyckel.com/v1/functions/recycling-identifier/invoke",
     {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ inputs: base64 }),
-    },
-  );
-  if (!response.ok) {
-    throw new Error(`HF API error: ${response.status}`);
-  }
-
-  const data = await response.json();
-  // HF returns: [ { label, score }, ... ] or a single object.
-  const topResult = Array.isArray(data) && data.length > 0 ? data[0] : data;
-  const label = String(topResult?.label ?? "trash").toLowerCase();
-  const confidence = Math.min(1, Math.max(0, Number(topResult?.score ?? 0)));
-  const entry = lookup(label);
-  return {
-    item: entry.item,
-    category: entry.category,
-    confidence,
-    provider: "huggingface",
-  };
-}
-
-async function identifyWithNyckel(base64: string): Promise<ProviderResult> {
-  const apiKey = Deno.env.get("NYCKEL_API_KEY");
-  if (!apiKey) throw new Error("NYCKEL_API_KEY not configured");
-
-  const response = await fetch(
-    "https://www.nyckel.com/v1/functions/prefab-recycling-identifier/invoke",
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Key ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ data: base64 }),
+      body: JSON.stringify({ data: `data:image/jpeg;base64,${base64}` }),
     },
   );
   if (!response.ok) {
@@ -177,15 +175,14 @@ async function identifyWithNyckel(base64: string): Promise<ProviderResult> {
   }
 
   const data = await response.json();
-  const label = String(data?.label ?? "unknown").toLowerCase();
+  const label = String(data?.labelName ?? "");
   const confidence = Math.min(
     1,
     Math.max(0, Number(data?.confidence ?? 0.5)),
   );
-  const entry = nyckelEntry(label);
   return {
-    item: entry.item,
-    category: entry.category,
+    item: nyckelItem(label),
+    category: nyckelCategory(label),
     confidence,
     provider: "nyckel",
   };

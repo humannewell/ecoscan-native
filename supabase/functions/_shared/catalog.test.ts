@@ -1,42 +1,44 @@
 /// <reference lib="deno.ns" />
 import { assertEquals } from "jsr:@std/assert@1";
-import { lookup, nyckelEntry, CATALOG } from "./catalog.ts";
+import { nyckelCategory, nyckelItem, CATALOG } from "./catalog.ts";
 
-// HF classifier labels (akmalia31/trash-classification-cnn-mobilnetv2),
-// same set the PWA apiService.ts mapped.
-const HF_LABELS = ["plastic", "cardboard", "metal", "paper", "glass", "trash"];
+// Nyckel recycling-identifier emits "Material (note) - N - descriptor"
+// labels; the mapper classifies by the leading material word.
+const NYCKEL_SAMPLES: [string, string][] = [
+  ["Paper (Recyclable) - 2 - Misc Paper", "paper"],
+  ["Plastic (Recyclable) - 1 - PET Bottle", "plastic"],
+  ["Metal (Recyclable) - Aluminum Can", "metal"],
+  ["Glass (Recyclable) - Bottle", "glass"],
+  ["Cardboard (Recyclable) - Box", "paper"],
+  ["Compost - Food Scraps", "organic"],
+  ["E-Waste - Batteries", "ewaste"],
+  ["E-Waste - Old Phone", "ewaste"],
+  ["Hazardous - Chemical Container", "hazardous"],
+  ["Trash - Non-recyclable", "other"],
+  ["Landfill - Unsortable", "other"],
+  ["something-unheard-of", "other"],
+  ["", "other"],
+];
 
-// Nyckel prefab-recycling-identifier emits a small label set; the PWA treated
-// these as recyclable and everything else as general waste.
-const NYCKEL_RECYCLABLE_LABELS = ["recyclable", "recycling", "yes", "true"];
+Deno.test("nyckel labels map to the right category by leading word", () => {
+  for (const [label, expected] of NYCKEL_SAMPLES) {
+    assertEquals(nyckelCategory(label), expected, `label ${label}`);
+  }
+});
 
-Deno.test("every HF label maps to a catalog entry with a valid category", () => {
-  for (const label of HF_LABELS) {
-    const entry = lookup(label);
-    assertEquals(entry.category in CATALOG, true, `label ${label}`);
+Deno.test("nyckel item name is the trailing descriptor", () => {
+  assertEquals(nyckelItem("Paper (Recyclable) - 2 - Misc Paper"), "Misc Paper");
+  assertEquals(nyckelItem("Trash - Non-recyclable"), "Non-recyclable");
+  assertEquals(nyckelItem("Unsorted Item"), "Unsorted Item");
+  assertEquals(nyckelItem(""), "Unknown Item");
+});
+
+Deno.test("every nyckel category resolves to a catalog entry with guidance", () => {
+  for (const [label] of NYCKEL_SAMPLES) {
+    const entry = CATALOG[nyckelCategory(label)];
     assertEquals(typeof entry.bin, "string");
     assertEquals(entry.bin.length > 0, true);
     assertEquals(typeof entry.tip, "string");
     assertEquals(entry.tip.length > 0, true);
   }
-  assertEquals(lookup("plastic").category, "plastic");
-  assertEquals(lookup("cardboard").category, "paper");
-  assertEquals(lookup("metal").category, "metal");
-  assertEquals(lookup("paper").category, "paper");
-  assertEquals(lookup("glass").category, "glass");
-  assertEquals(lookup("trash").category, "other");
-});
-
-Deno.test("unknown label falls back to other + generic tip", () => {
-  const entry = lookup("some-unseen-label");
-  assertEquals(entry.category, "other");
-  assertEquals(entry.tip, lookup("trash").tip);
-});
-
-Deno.test("nyckel recyclable labels map to plastic, others to other", () => {
-  for (const label of NYCKEL_RECYCLABLE_LABELS) {
-    assertEquals(nyckelEntry(label).category, "plastic", `label ${label}`);
-  }
-  assertEquals(nyckelEntry("landfill").category, "other");
-  assertEquals(nyckelEntry("landfill").bin, lookup("trash").bin);
 });

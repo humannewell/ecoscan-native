@@ -1,7 +1,9 @@
 // Classifier label -> recycling guidance catalog.
 // Label sets ported from the recycling-app PWA src/services/apiService.ts:
-// - HF model akmalia31/trash-classification-cnn-mobilnetv2
-// - Nyckel prefab-recycling-identifier (recyclable vs general waste)
+// - Nyckel recycling-identifier (OAuth client-credentials; free tier
+//   ~500 invokes/month). The HF path (akmalia31 trash CNN via
+//   api-inference.huggingface.co) was retired by HF in 2026 — domain dead
+//   and trash models unsupported on the router; provider removed.
 // Unknown labels degrade to `other` + the generic-waste tip.
 
 import type { Category } from "./points.ts";
@@ -66,43 +68,45 @@ export const CATALOG: Record<Category, CatalogEntry> = {
   },
 };
 
-const HF_LABELS: Record<string, Category> = {
+// Nyckel recycling-identifier labels look like
+// "Paper (Recyclable) - 2 - Misc Paper" or "Trash - Non-recyclable". Map by
+// the leading material word; the item name is the trailing descriptor.
+
+const NYCKEL_LEAD_WORDS: Record<string, Category> = {
   plastic: "plastic",
-  cardboard: "paper",
-  metal: "metal",
   paper: "paper",
+  cardboard: "paper",
   glass: "glass",
-  trash: "other",
-  // Common TrashNet-style extras the model may emit.
-  biological: "organic",
-  battery: "hazardous",
-  clothes: "other",
+  metal: "metal",
+  aluminum: "metal",
+  steel: "metal",
+  can: "metal",
+  compost: "organic",
+  organic: "organic",
+  food: "organic",
+  yard: "organic",
   "e-waste": "ewaste",
+  ewaste: "ewaste",
+  electronic: "ewaste",
   electronics: "ewaste",
-  shoes: "other",
+  battery: "hazardous",
+  batteries: "hazardous",
+  hazardous: "hazardous",
+  chemical: "hazardous",
+  trash: "other",
+  landfill: "other",
+  waste: "other",
 };
 
-/** Map a Hugging Face classifier label to a catalog entry. */
-export function lookup(label: string): CatalogEntry {
-  const normalized = (label || "trash").toLowerCase().trim();
-  const cat = HF_LABELS[normalized] ?? "other";
-  return CATALOG[cat];
+/** Map a Nyckel recycling-identifier label to a category (leading word). */
+export function nyckelCategory(label: string): Category {
+  const first = (label || "").toLowerCase().trim().split(/\s+/, 1)[0];
+  return NYCKEL_LEAD_WORDS[first] ?? "other";
 }
 
-const NYCKEL_RECYCLABLE_LABELS = new Set([
-  "recyclable",
-  "recycling",
-  "yes",
-  "true",
-]);
-
-/** Map a Nyckel invoke label to a catalog entry (recyclable -> plastic). */
-export function nyckelEntry(label: string): CatalogEntry {
-  const normalized = (label || "unknown").toLowerCase().trim();
-  if (NYCKEL_RECYCLABLE_LABELS.has(normalized)) {
-    return { ...CATALOG.plastic, tip: "Rinse clean and place in recycling bin." };
-  }
-  return CATALOG.other;
+/** Human item name from a Nyckel label: the trailing " - descriptor". */
+export function nyckelItem(label: string): string {
+  const clean = (label || "").trim();
+  const parts = clean.split(" - ");
+  return (parts.length > 1 ? parts[parts.length - 1] : clean) || "Unknown Item";
 }
-
-export { GENERIC_TIP };
