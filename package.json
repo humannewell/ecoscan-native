@@ -7,7 +7,9 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "test": "vitest run"
+    "test": "vitest run",
+    "export:web": "expo export --platform web",
+    "deploy:web": "npm run export:web && wrangler pages deploy dist --project-name ecoscan-web --branch main"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
@@ -39,7 +41,8 @@
   "devDependencies": {
     "@types/react": "~19.3.0",
     "typescript": "~6.0.3",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.170.0"
   },
   "private": true
 }
