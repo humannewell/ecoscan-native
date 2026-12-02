@@ -1,5 +1,5 @@
 import { ScrollViewStyleReset, useServerDocumentContext } from 'expo-router/html';
-import type { ComponentPropsWithoutRef, PropsWithChildren } from 'react';
+import type { PropsWithChildren } from 'react';
 
 const DESCRIPTION =
   'EcoScan — scan it, sort it, watch your recycling impact add up.';
@@ -7,11 +7,10 @@ const DESCRIPTION =
 export default function RootDocument({ children }: PropsWithChildren) {
   const { bodyAttributes, bodyNodes, htmlAttributes, headNodes } =
     useServerDocumentContext();
-  const lang = (htmlAttributes as ComponentPropsWithoutRef<'html'> | undefined)
-    ?.lang;
+  const lang = htmlAttributes?.lang ?? 'en';
 
   return (
-    <html lang={lang ?? 'en'} {...htmlAttributes}>
+    <html {...htmlAttributes} lang={lang}>
       <head>
         <meta charSet="utf-8" />
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
@@ -20,6 +19,7 @@ export default function RootDocument({ children }: PropsWithChildren) {
           content="width=device-width, initial-scale=1, shrink-to-fit=no"
         />
         <ScrollViewStyleReset />
+        {headNodes}
 
         <title>EcoScan</title>
         <meta name="description" content={DESCRIPTION} />
@@ -40,8 +40,6 @@ export default function RootDocument({ children }: PropsWithChildren) {
         />
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <link rel="stylesheet" href="/global.css" />
-
-        {headNodes}
       </head>
       <body {...bodyAttributes}>
         {children}
