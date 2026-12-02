@@ -40,8 +40,9 @@ export default function CameraCapture({
   const fileInputRef = useRef<HTMLInputElement>(null);
   // Mobile-web blank-preview workaround: remount the camera via key.
   const [reloadKey, setReloadKey] = useState(0);
+  const [pickerError, setPickerError] = useState<string | null>(null);
   // No getUserMedia (insecure context / unsupported browser) -> photo picker.
-  const useWebPicker =
+  const showWebPicker =
     Platform.OS === 'web' && !canUseWebCamera(navigator as Navigator);
 
   const handleShutter = async () => {
@@ -75,7 +76,7 @@ export default function CameraCapture({
 
   // Web without camera support -> photo picker producing the same payload
   // the camera path hands to the identify flow.
-  if (useWebPicker) {
+  if (showWebPicker) {
     return (
       <View style={[styles.container, styles.center]}>
         <input
@@ -85,13 +86,18 @@ export default function CameraCapture({
           style={{ display: 'none' }}
           onChange={(e) => {
             const file = e.target.files?.[0];
+            // Reset so re-picking the same file fires change again.
+            e.target.value = '';
             if (!file) return;
+            setPickerError(null);
             setCapturing(true);
             fileToBase64Jpeg(file)
               .then((r) => onCaptured(r.base64, r.uri))
+              .catch(() => setPickerError('Could not read that photo. Try another.'))
               .finally(() => setCapturing(false));
           }}
         />
+        {pickerError && <Text style={styles.retryText}>{pickerError}</Text>}
         {capturing ? (
           <ActivityIndicator />
         ) : (

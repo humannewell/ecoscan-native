@@ -45,6 +45,8 @@ export async function fileToBase64Jpeg(
       format: SaveFormat.JPEG,
       base64: true,
     });
+    // objectURL is revoked in finally AFTER saveAsync completes; uri returned
+    // is the manipulator's own output, not the revoked input.
     return { base64: saved.base64 ?? '', uri: saved.uri };
   } finally {
     URL.revokeObjectURL(objectUrl);
