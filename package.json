@@ -9,7 +9,7 @@
     "web": "expo start --web",
     "test": "vitest run",
     "export:web": "expo export --platform web",
-    "deploy:web": "npm run export:web && wrangler pages deploy dist --project-name ecoscan-web --branch main"
+    "deploy:web": "npm run export:web && node scripts/fix-web-font-paths.mjs && wrangler pages deploy dist --project-name ecoscan-web --branch main"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
