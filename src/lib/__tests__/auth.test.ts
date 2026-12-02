@@ -24,10 +24,19 @@ vi.mock('expo-web-browser', () => ({
   openAuthSessionAsync: vi.fn(),
 }));
 
+// react-native's package entry does not load outside Metro; auth.ts only
+// needs Platform.OS, so hand back a fixed native platform (the web branch
+// of getAuthRedirectTo/signInWithProvider takes its platform as an argument
+// and is tested directly below).
+vi.mock('react-native', () => ({
+  Platform: { OS: 'ios' },
+}));
+
 import * as WebBrowser from 'expo-web-browser';
 import {
   OAuthCanceledError,
   OAuthExchangeError,
+  getAuthRedirectTo,
   signInWithProvider,
 } from '../auth';
 import { supabase } from '../supabase';
@@ -128,5 +137,22 @@ describe('signInWithProvider', () => {
     );
     expect(exchangeMock).not.toHaveBeenCalled();
     expect(setSessionMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('getAuthRedirectTo', () => {
+  it('uses the ecoscan deep link on native', () => {
+    expect(getAuthRedirectTo('ios')).toBe('ecoscan://auth');
+    expect(getAuthRedirectTo('android')).toBe('ecoscan://auth');
+  });
+
+  it('uses the site origin on web', () => {
+    expect(getAuthRedirectTo('web', 'https://ecoscan-web.pages.dev')).toBe(
+      'https://ecoscan-web.pages.dev'
+    );
+  });
+
+  it('falls back to localhost on web without an origin', () => {
+    expect(getAuthRedirectTo('web')).toBe('http://localhost:8081');
   });
 });

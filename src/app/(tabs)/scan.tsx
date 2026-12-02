@@ -13,6 +13,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Head } from 'expo-router/head';
 
 import CameraView from '../../components/CameraView';
 import ResultCard, { type CommitState } from '../../components/ResultCard';
@@ -162,6 +163,13 @@ export default function ScanScreen() {
   if (sessionLoading) {
     return (
       <View style={[styles.fill, styles.center]}>
+        <Head>
+          <title>Scan · EcoScan</title>
+          <meta
+            name="description"
+            content="Point your camera at an item to identify its material."
+          />
+        </Head>
         <ActivityIndicator />
       </View>
     );
@@ -169,6 +177,13 @@ export default function ScanScreen() {
 
   return (
     <View style={styles.fill}>
+      <Head>
+        <title>Scan · EcoScan</title>
+        <meta
+          name="description"
+          content="Point your camera at an item to identify its material."
+        />
+      </Head>
       {phase === 'camera' && (
         <>
           <CameraView

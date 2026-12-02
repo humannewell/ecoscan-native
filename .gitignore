@@ -42,3 +42,9 @@ yarn-error.*
 
 # supabase CLI local state
 supabase/.temp/
+
+# wrangler
+.wrangler/
+
+.dev.vars*
+!.dev.vars.example

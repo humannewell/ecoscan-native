@@ -7,13 +7,15 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "test": "vitest run"
+    "test": "vitest run",
+    "export:web": "expo export --platform web",
+    "deploy:web": "npm run export:web && node scripts/fix-web-font-paths.mjs && wrangler pages deploy dist --project-name ecoscan-web --branch main"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@supabase/supabase-js": "^2.119.2",
-    "expo": "~58.0.26",
+    "expo": "~58.1.0",
     "expo-auth-session": "~58.0.20",
     "expo-camera": "~58.0.14",
     "expo-constants": "~58.0.16",
@@ -39,7 +41,8 @@
   "devDependencies": {
     "@types/react": "~19.3.0",
     "typescript": "~6.0.3",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.170.0"
   },
   "private": true
 }
